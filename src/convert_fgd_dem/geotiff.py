@@ -45,9 +45,20 @@ class Geotiff:
             func_G = np.frompyfunc(convert_height_to_G, 2, 1)
             func_B = np.frompyfunc(convert_height_to_B, 3, 1)
 
-            r_arr = func_R(self.np_array)
-            g_arr = func_G(self.np_array, r_arr)
-            b_arr = func_B(self.np_array, r_arr, g_arr)
+            # frompyfunc promotes float32 samples to Python floats, so 10.2
+            # can become 10.199999809... and truncate to 10.1. Restore only
+            # tenths that round-trip to the same sample, once for all bands.
+            heights = self.np_array
+            if heights.dtype == np.float32:
+                heights = heights.astype(np.float64)
+                heights.round(1, out=heights)
+                np.copyto(
+                    heights, self.np_array, where=heights.astype(np.float32) != self.np_array
+                )
+
+            r_arr = func_R(heights)
+            g_arr = func_G(heights, r_arr)
+            b_arr = func_B(heights, r_arr, g_arr)
 
             self.np_array = np.array([r_arr, g_arr, b_arr])
 
