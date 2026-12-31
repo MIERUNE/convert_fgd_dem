@@ -72,12 +72,36 @@ class TestConverter(unittest.TestCase):
 
         src = self._convert(xml_path, rgbify=True)
 
+        self._assert_terrain_rgb(src, EXPECTED_ELEVATION)
+
+    def _convert_terrain_rgb(self, elevations):
+        xml_path = write_dem_xml(self.tmp)
+        xml = xml_path.read_text(encoding="utf-8")
+        for old_row, new_row in zip(EXPECTED_ELEVATION, elevations):
+            for old, new in zip(old_row, new_row):
+                xml = xml.replace(f",{old}", f",{new}")
+        xml_path.write_text(xml, encoding="utf-8")
+        return self._convert(xml_path, rgbify=True)
+
+    def test_terrain_rgb_preserves_decimetres(self):
+        # 60.8 and 3107.2 carry into the green and red channels, respectively.
+        elevations = [[10.2, -10.2], [60.8, 3107.2]]
+        src = self._convert_terrain_rgb(elevations)
+
+        self._assert_terrain_rgb(src, elevations)
+
+    def test_terrain_rgb_truncates_subdecimetres(self):
+        src = self._convert_terrain_rgb([[10.29, -10.29], [0, -9999]])
+
+        self._assert_terrain_rgb(src, [[10.2, -10.2], [0, 0]])
+
+    def _assert_terrain_rgb(self, src, elevations):
         self._assert_geometry(src)
         self.assertEqual(3, src.RasterCount)
         r, g, b = (src.GetRasterBand(i).ReadAsArray() for i in (1, 2, 3))
         # Terrain RGB: height = (R * 256 * 256 + G * 256 + B - 100000) / 10
         elevation = (r.astype(int) * 65536 + g.astype(int) * 256 + b - 100000) / 10
-        for expected_row, actual_row in zip(EXPECTED_ELEVATION, elevation.tolist()):
+        for expected_row, actual_row in zip(elevations, elevation.tolist()):
             for expected, actual in zip(expected_row, actual_row):
                 self.assertAlmostEqual(expected, actual, places=6)
 
